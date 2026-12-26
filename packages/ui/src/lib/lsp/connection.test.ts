@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Extension } from '@codemirror/state';
-import type { Transport } from '@codemirror/lsp-client';
+import type { Transport } from '@acode.app/lsp-client';
 import {
   LspConnection,
   type LspClientLike,
@@ -78,7 +78,7 @@ const createHandle = (): FakeHandle => {
 };
 
 type ConnectCall = { transport: Transport; deferred: Deferred<unknown> };
-type PluginCall = { fileUri: string; languageId?: string; extension: Extension };
+type PluginCall = { fileUri: string; languageId?: string; options?: unknown; extension: Extension };
 
 const createFakeClient = () => {
   const connectCalls: ConnectCall[] = [];
@@ -93,9 +93,9 @@ const createFakeClient = () => {
     disconnect: () => {
       disconnectCount += 1;
     },
-    plugin: (fileUri, languageId) => {
-      const extension = [{ fileUri, languageId }] as unknown as Extension;
-      pluginCalls.push({ fileUri, languageId, extension });
+    plugin: (fileUri, languageId, options) => {
+      const extension = [{ fileUri, languageId, options }] as unknown as Extension;
+      pluginCalls.push({ fileUri, languageId, options, extension });
       return extension;
     },
   };
@@ -221,6 +221,34 @@ describe('LspConnection', () => {
     });
     expect(first).toBe(harness.pluginCalls[0].extension);
     expect(second).toBe(harness.pluginCalls[1].extension);
+    expect(harness.connection.refs).toBe(2);
+    expect(harness.openTransportCalls()).toBe(1);
+  });
+
+  test('forwards acquire options to the client plugin', async () => {
+    const harness = createHarness();
+
+    const extension = harness.connection.acquire('file:///repo/a.ts', 'typescript', { priority: 4 });
+    await flush();
+
+    expect(harness.pluginCalls).toHaveLength(1);
+    expect(harness.pluginCalls[0].fileUri).toBe('file:///repo/a.ts');
+    expect(harness.pluginCalls[0].languageId).toBe('typescript');
+    expect(harness.pluginCalls[0].options).toEqual({ priority: 4 });
+    expect(extension).toBe(harness.pluginCalls[0].extension);
+  });
+
+  test('forwards each acquire options independently while sharing one connection', async () => {
+    const harness = createHarness();
+
+    harness.connection.acquire('file:///repo/a.ts', 'typescript', { priority: 3 });
+    harness.connection.acquire('file:///repo/a.ts', 'typescript', { priority: 2 });
+    await flush();
+
+    expect(harness.pluginCalls.map((call) => call.options)).toEqual([
+      { priority: 3 },
+      { priority: 2 },
+    ]);
     expect(harness.connection.refs).toBe(2);
     expect(harness.openTransportCalls()).toBe(1);
   });

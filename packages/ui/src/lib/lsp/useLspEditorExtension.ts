@@ -5,7 +5,7 @@ import { toast } from '@/components/ui/toast';
 import { fetchLspServers, trustLspDirectory } from './api';
 import { getLspConnection } from './connection';
 import { pathToFileUri } from './fileUri';
-import { matchLanguageServer } from './serverMatch';
+import { matchLanguageServers } from './serverMatch';
 import type { LspServersResponse } from './types';
 
 export type LspEditorExtensionOptions = {
@@ -15,7 +15,8 @@ export type LspEditorExtensionOptions = {
 };
 
 export type LspEditorExtensionHandle = {
-  extension: Extension;
+  /** One plugin extension per matching server, in catalog order. */
+  extension: Extension[];
   release: () => void;
 };
 
@@ -82,10 +83,10 @@ const showTrustToastOnce = (directory: string): void => {
 };
 
 /**
- * Testable core of the hook: resolve the matching server for a file, acquire
- * its connection, and return the plugin extension plus its release function.
- * Resolves `null` when there is nothing to attach (no server, untrusted folder,
- * or the work was cancelled).
+ * Testable core of the hook: resolve the installed servers that match a file,
+ * acquire a connection for each of them, and return their plugin extensions
+ * plus a release function. Resolves `null` when there is nothing to attach
+ * (no installed match, untrusted folder, or the work was cancelled).
  */
 export const resolveLspEditorExtension = async (
   options: { directory: string; filePath: string },
@@ -94,25 +95,44 @@ export const resolveLspEditorExtension = async (
   const catalog = await getServerCatalog(options.directory);
   if (signal.aborted) return null;
 
-  const match = matchLanguageServer(options.filePath, catalog.servers);
-  if (!match || !match.server.installed) return null;
+  const matches = matchLanguageServers(options.filePath, catalog.servers).filter(
+    (match) => match.server.installed,
+  );
+  if (matches.length === 0) return null;
 
   if (!catalog.trusted) {
     showTrustToastOnce(options.directory);
     return null;
   }
 
-  const connection = getLspConnection(
-    options.directory,
-    match.server.id,
-    match.server.initializationOptions,
-  );
-  const extension = connection.acquire(pathToFileUri(options.filePath), match.languageId);
-  return { extension, release: () => connection.release() };
+  const fileUri = pathToFileUri(options.filePath);
+  // Catalog order is the tie-break order: the first match gets the highest
+  // priority, so it wins single-owner LSP features.
+  const acquired = matches.map((match, index) => {
+    const connection = getLspConnection(
+      options.directory,
+      match.server.id,
+      match.server.initializationOptions,
+    );
+    const extension = connection.acquire(fileUri, match.languageId, {
+      priority: matches.length - index,
+    });
+    return { extension, release: () => connection.release() };
+  });
+
+  let released = false;
+  return {
+    extension: acquired.map((entry) => entry.extension),
+    release: () => {
+      if (released) return;
+      released = true;
+      for (const entry of acquired) entry.release();
+    },
+  };
 };
 
 /**
- * Attach the LSP plugin for the active file while it is being edited. Returns
+ * Attach the LSP plugins for the active file while it is being edited. Returns
  * `null` until a trusted directory with a matching installed server exists.
  */
 export const useLspEditorExtension = ({ directory, filePath, active }: LspEditorExtensionOptions): Extension | null => {

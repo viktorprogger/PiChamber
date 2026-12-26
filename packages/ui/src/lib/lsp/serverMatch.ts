@@ -8,21 +8,25 @@ const fileExtension = (filePath: string): string | null => {
   return name.slice(dot + 1).toLowerCase();
 };
 
+type LspServerMatch = { server: LspServerInfo; languageId: string };
+
 /**
- * Pick the enabled language server that handles this file, with the LSP
- * language id for it.
+ * Every enabled language server that handles this file, in catalog order, with
+ * the LSP language id for it.
  */
-export const matchLanguageServer = (
+export const matchLanguageServers = (
   filePath: string,
   servers: readonly LspServerInfo[],
-): { server: LspServerInfo; languageId: string } | null => {
+): LspServerMatch[] => {
   const extension = fileExtension(filePath);
-  if (!extension) return null;
+  if (!extension) return [];
 
+  const matches: LspServerMatch[] = [];
   for (const server of servers) {
     if (!server.enabled) continue;
     const languageId = server.extensions[extension];
-    if (languageId) return { server, languageId };
+    if (!languageId) continue;
+    matches.push({ server, languageId });
   }
-  return null;
+  return matches;
 };

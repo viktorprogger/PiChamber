@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify';
-import { LSPClient, languageServerExtensions } from '@codemirror/lsp-client';
+import { LSPClient, languageServerExtensions } from '@acode.app/lsp-client';
 import type { Extension } from '@codemirror/state';
-import type { Transport } from '@codemirror/lsp-client';
+import type { LSPPluginOptions, Transport } from '@acode.app/lsp-client';
 
 import { clearRuntimeUrlAuthToken, refreshRuntimeUrlAuthToken } from '@/lib/runtime-auth';
 import { openRuntimeWebSocket } from '@/lib/relay/runtime-socket';
@@ -18,7 +18,7 @@ export type LspClientLike = {
   /** Resolves once the initialize exchange finished. */
   connect: (transport: Transport) => Promise<unknown>;
   disconnect: () => void;
-  plugin: (fileUri: string, languageId?: string) => Extension;
+  plugin: (fileUri: string, languageId?: string, options?: LSPPluginOptions) => Extension;
 };
 
 /** A live transport plus the way to tear its socket down. */
@@ -97,7 +97,7 @@ export class LspConnection {
   }
 
   /** Register an editor for this file and get its LSP plugin extension. */
-  acquire(fileUri: string, languageId?: string): Extension {
+  acquire(fileUri: string, languageId?: string, options?: LSPPluginOptions): Extension {
     // The idle close disposes the connection; a later acquire starts a new
     // lifecycle instead of keeping the disposed object around forever.
     if (this.stateValue === 'disposed') this.revive();
@@ -109,7 +109,7 @@ export class LspConnection {
       if (!this.retryCancel) this.startConnect();
     }
 
-    return this.ensureClient().plugin(fileUri, languageId);
+    return this.ensureClient().plugin(fileUri, languageId, options);
   }
 
   /** Unregister one editor; the last release schedules the idle close. */
@@ -334,7 +334,12 @@ const openRuntimeTransport = async (
 const createRuntimeLspClient = (directory: string): LspClientLike => {
   const client = new LSPClient({
     rootUri: pathToFileUri(directory),
-    extensions: languageServerExtensions(),
+    extensions: [
+      ...languageServerExtensions(),
+      // The client library has no code lens support of its own, so the editor
+      // requests and renders them itself once the server offers them.
+      { clientCapabilities: { textDocument: { codeLens: {} } } },
+    ],
     sanitizeHTML: (html) => DOMPurify.sanitize(html) as string,
     timeout: 15_000,
   });
@@ -347,7 +352,7 @@ const createRuntimeLspClient = (directory: string): LspClientLike => {
       return client.initializing;
     },
     disconnect: () => client.disconnect(),
-    plugin: (fileUri, languageId) => client.plugin(fileUri, languageId),
+    plugin: (fileUri, languageId, options) => client.plugin(fileUri, languageId, options),
   };
 };
 

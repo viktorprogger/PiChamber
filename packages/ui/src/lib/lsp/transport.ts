@@ -1,4 +1,4 @@
-import type { Transport } from '@codemirror/lsp-client';
+import type { Transport } from '@acode.app/lsp-client';
 
 /** The subset of WebSocket the LSP transport needs. */
 export type LspSocketLike = {
