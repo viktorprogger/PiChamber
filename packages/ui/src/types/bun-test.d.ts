@@ -29,6 +29,8 @@ declare module "bun:test" {
       toBe(expected: unknown): void;
       toContain(expected: unknown): void;
       toBeNull(): void;
+      toBeUndefined(): void;
+      toThrow(expected?: string | RegExp | (new (...args: never[]) => unknown)): void;
     };
   };
   export function beforeEach(fn: () => void | Promise<void>): void;

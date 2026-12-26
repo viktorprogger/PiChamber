@@ -64,6 +64,9 @@ import { shouldInvalidateLoadedRevision, type FileRevisionScope } from './files/
 import { FileSaveConflictDialog } from './files/FileSaveConflictDialog';
 import { useFileViewerModes } from './files/useFileViewerModes';
 import { useLspEditorExtension } from '@/lib/lsp/useLspEditorExtension';
+import { codeLensExtension, type LspPosition } from '@/lib/lsp/codeLens';
+import { navigationExtension } from '@/lib/lsp/navigation';
+import { fileUriToPath } from '@/lib/lsp/fileUri';
 import { useFilesTree, shouldEnableFilesTree } from './files/useFilesTree';
 import { useFilesViewSearch } from './files/useFilesViewSearch';
 import { FileTabsRow } from './files/FileTabsRow';
@@ -1259,9 +1262,20 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', chrome = 'd
 
   const editorFontSize = useUIStore((state) => state.editorFontSize);
 
+  const revealLocation = React.useCallback((uri: string, position: LspPosition): boolean => {
+    const targetPath = fileUriToPath(uri);
+    if (!targetPath) return false;
+    useUIStore.getState().setPendingFileNavigation({
+      path: targetPath,
+      line: position.line + 1,
+      column: position.character + 1,
+    });
+    return true;
+  }, []);
+
   const editorExtensions = React.useMemo(() => {
     if (!selectedFile?.path) {
-      return [createFlexokiCodeMirrorTheme(currentTheme, { fontSize: editorFontSize })];
+      return [createFlexokiCodeMirrorTheme(currentTheme, { fontSize: editorFontSize }), codeLensExtension(), navigationExtension({ revealLocation })];
     }
 
     // Shiki token colors (worker-backed) match the Shiki file view exactly.
@@ -1301,8 +1315,11 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', chrome = 'd
     if (lspEditorExtension) {
       extensions.push(lspEditorExtension);
     }
+    // Always attached: without an LSP plugin these stay idle.
+    extensions.push(codeLensExtension());
+    extensions.push(navigationExtension({ revealLocation }));
     return extensions;
-  }, [currentTheme, selectedFile?.path, staticLanguageExtension, dynamicLanguageExtension, wrapLines, isMobile, nudgeEditorSelectionAboveKeyboard, editorFontSize, lspEditorExtension]);
+  }, [currentTheme, selectedFile?.path, staticLanguageExtension, dynamicLanguageExtension, wrapLines, isMobile, nudgeEditorSelectionAboveKeyboard, editorFontSize, lspEditorExtension, revealLocation]);
 
   const pierreTheme = React.useMemo(
     () => ({ light: lightTheme.metadata.id, dark: darkTheme.metadata.id }),
