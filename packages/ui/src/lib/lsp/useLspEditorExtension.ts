@@ -135,8 +135,8 @@ export const resolveLspEditorExtension = async (
  * Attach the LSP plugins for the active file while it is being edited. Returns
  * `null` until a trusted directory with a matching installed server exists.
  */
-export const useLspEditorExtension = ({ directory, filePath, active }: LspEditorExtensionOptions): Extension | null => {
-  const [extension, setExtension] = React.useState<Extension | null>(null);
+export const useLspEditorExtension = ({ directory, filePath, active }: LspEditorExtensionOptions): Extension[] | null => {
+  const [extension, setExtension] = React.useState<Extension[] | null>(null);
   const releaseRef = React.useRef<(() => void) | null>(null);
   const [catalogRevision, setCatalogRevision] = React.useState(0);
 

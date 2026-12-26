@@ -22,7 +22,6 @@ export type SettingsPageSlug =
   | 'snippets'
   | 'prompt-templates'
   | 'notifications'
-  | 'tunnel'
   | 'about';
 
 type SettingsPageGroup =
@@ -36,6 +35,8 @@ export interface SettingsRuntimeContext {
   isMobile: boolean;
   /** Native Capacitor shell (iOS/Android app); absent/false elsewhere. */
   isCapacitor?: boolean;
+  /** Opened as an installed web app, not in a browser tab. */
+  isInstalled?: boolean;
 }
 
 export interface SettingsPageMeta {
@@ -195,7 +196,6 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
   },
 
   { slug: 'notifications', title: 'Notifications', group: 'general', kind: 'single', keywords: ['alerts', 'native', 'summary', 'summarization'], },
-  { slug: 'tunnel', title: 'External tunnel', group: 'projects', kind: 'single', keywords: ['tunnel', 'external', 'cloudflare', 'qr', 'remote', 'mobile', 'share'], isAvailable: () => false, },
   { slug: 'about', title: 'About', group: 'general', kind: 'single', keywords: ['about', 'version', 'updates', 'release', 'changelog', 'pi', 'pichamber', 'open source'] },
 ] as const;
 
@@ -286,8 +286,6 @@ export function getSettingsNavIcon(slug: SettingsPageSlug): IconName | null {
     case 'git':
       return 'git-repository';
 
-    case 'tunnel':
-      return 'global';
     case 'about':
       return 'pichamber';
     case 'home':

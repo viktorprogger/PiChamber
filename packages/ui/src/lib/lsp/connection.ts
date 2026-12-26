@@ -4,8 +4,7 @@ import type { Extension } from '@codemirror/state';
 import type { LSPPluginOptions, Transport } from '@acode.app/lsp-client';
 
 import { clearRuntimeUrlAuthToken, refreshRuntimeUrlAuthToken } from '@/lib/runtime-auth';
-import { openRuntimeWebSocket } from '@/lib/relay/runtime-socket';
-import type { RelayTunnelWebSocket } from '@/lib/relay/tunnel-client';
+import { openRuntimeWebSocket, type RuntimeWebSocket } from '@/lib/runtime-socket';
 import { getRuntimeUrlResolver } from '@/lib/runtime-url';
 import { pathToFileUri } from './fileUri';
 import { resolveInitializationOptions, withInitializationOptions, withWorkspaceFolders } from './initializationOptions';
@@ -276,7 +275,7 @@ const connections = new Map<string, LspConnection>();
 
 const connectionKey = (directory: string, serverId: string): string => `${directory}\0${serverId}`;
 
-const waitForSocketOpen = (socket: RelayTunnelWebSocket): Promise<void> => {
+const waitForSocketOpen = (socket: RuntimeWebSocket): Promise<void> => {
   if (socket.readyState === SOCKET_OPEN) return Promise.resolve();
 
   return new Promise<void>((resolve, reject) => {
